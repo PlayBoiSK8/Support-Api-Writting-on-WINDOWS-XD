@@ -18,7 +18,7 @@ public:
 			Close();
 			m_handle = other.m_handle;
 			other.m_handle = INVALID_HANDLE_VALUE;
-		}
+		}return *this;
 	}
 
 	[[nodiscard]] HANDLE Get() const noexcept {
