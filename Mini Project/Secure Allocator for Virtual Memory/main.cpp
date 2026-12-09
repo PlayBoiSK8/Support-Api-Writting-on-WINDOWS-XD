@@ -10,8 +10,8 @@ void WhatSysSay(LPCWSTR apiContext)
 
     DWORD afterFormat = ::FormatMessageW(
         FORMAT_MESSAGE_ALLOCATE_BUFFER |
-            FORMAT_MESSAGE_FROM_SYSTEM |
-            FORMAT_MESSAGE_IGNORE_INSERTS,
+        FORMAT_MESSAGE_FROM_SYSTEM |
+        FORMAT_MESSAGE_IGNORE_INSERTS,
         nullptr,
         getCodeError,
         MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
@@ -37,6 +37,34 @@ void WhatSysSay(LPCWSTR apiContext)
         ::LocalFree(saveLog);
     }
 }
+
+void WhatSysSaySehError(DWORD errorCode)
+{
+    LPWSTR saveLog = nullptr;
+    HMODULE hNtDll = ::GetModuleHandleW(L"ntdll.dll");
+    DWORD afterFormat = ::FormatMessageW(
+        FORMAT_MESSAGE_ALLOCATE_BUFFER |
+        FORMAT_MESSAGE_FROM_HMODULE |
+        FORMAT_MESSAGE_IGNORE_INSERTS,
+        hNtDll,
+        errorCode,
+        MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
+        reinterpret_cast <LPWSTR> (&saveLog),
+        0,
+        nullptr
+    );
+
+    std::wcerr << L"\n\nYour code SEH is 0x" << std::hex << errorCode;
+
+    if (afterFormat > 0 && saveLog != nullptr) {
+        std::wcerr << L"\nAnd System say : " << saveLog;
+        ::LocalFree(saveLog);
+    }
+    else {
+        std::wcerr << L"\nSorry dude but system dont know what happen ! :D ";
+    }
+}
+
 
 size_t PageAllocate(size_t SizeRequire, size_t PageSize)
 {
@@ -88,8 +116,8 @@ public:
     }
 
     ~SecBuffer() { Destroy(); }
-    SecBuffer(const SecBuffer &) = delete;
-    SecBuffer &operator=(const SecBuffer &) = delete;
+    SecBuffer(const SecBuffer&) = delete;
+    SecBuffer& operator=(const SecBuffer&) = delete;
 
     bool IsValid() const
     {
@@ -107,13 +135,13 @@ public:
     {
         return _alignedSize;
     }
-    uint8_t *Data()
+    uint8_t* Data()
     {
-        return static_cast<uint8_t *>(_ptr);
+        return static_cast<uint8_t*>(_ptr);
     }
-    const uint8_t *Data() const
+    const uint8_t* Data() const
     {
-        return static_cast<uint8_t *>(_ptr);
+        return static_cast<uint8_t*>(_ptr);
     }
     bool SetReadWrite() { return ChangeProtection(PAGE_READWRITE); }
     bool SetReadOnly() { return ChangeProtection(PAGE_READONLY); }
@@ -129,14 +157,29 @@ public:
         if (!::VirtualProtect(_ptr, _alignedSize, PAGE_READWRITE, &oldProtect))
         {
             WhatSysSay(L"VirtualProtect at void Destroy");
+            return;
         }
-        ::SecureZeroMemory(_ptr, _alignedSize);
+
+        __try {
+            ::SecureZeroMemory(_ptr, _alignedSize);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER) {
+            DWORD exceptionCode = GetExceptionCode(); // e.g., 0xC0000005 (Access Violation)
+            WhatSysSaySehError(exceptionCode);
+            return;
+        }
+
+
         if (_isLocked)
         {
             ::VirtualUnlock(_ptr, _alignedSize);
             _isLocked = false;
         }
-        ::VirtualFree(_ptr, 0, MEM_RELEASE);
+        if (::VirtualFree(_ptr, 0, MEM_RELEASE)==0)
+        {
+            WhatSysSay(L"VirtualFree ");
+            return;
+        }
 
         _ptr = nullptr;
         _requestedSize = 0;
@@ -164,8 +207,8 @@ private:
     bool _isLocked = false;
 };
 
-/* example :DDD
 
+/* example use ;D  
 int main()
 {
     {
@@ -184,7 +227,8 @@ int main()
         }
     }
 
+    
     std::wcout << L"\n\n";
     system("pause");
 }
-    */
+*/
