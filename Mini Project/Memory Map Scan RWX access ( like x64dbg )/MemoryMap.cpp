@@ -151,13 +151,6 @@ void WhatSysSay(LPCWSTR apiContext)
 
 }
 
-bool IsExecutable(DWORD protect) {
-	DWORD base = protect & 0xFF;
-	return base == PAGE_EXECUTE ||
-		base == PAGE_EXECUTE_READ ||
-		base == PAGE_EXECUTE_READWRITE ||
-		base == PAGE_EXECUTE_WRITECOPY;
-}
 
 int main(int argc, char* argv[])
 {
@@ -181,8 +174,8 @@ int main(int argc, char* argv[])
 
 	SYSTEM_INFO st = {};
 	::GetSystemInfo(&st);
-	LPBYTE baseAddress = (LPBYTE)st.lpMinimumApplicationAddress;
-	LPBYTE maxAddress = (LPBYTE)st.lpMaximumApplicationAddress;
+	BYTE* baseAddress = static_cast<BYTE*> (st.lpMinimumApplicationAddress);
+	BYTE* maxAddress = static_cast<BYTE*>(st.lpMaximumApplicationAddress);
 
 
 	std::wcout << L"\nScan virtual start: 0x" << baseAddress <<
@@ -208,15 +201,15 @@ int main(int argc, char* argv[])
 
 		PrintProtectString(mbi.Protect);
 
-			WCHAR path[MAX_PATH] {};
-			if (mbi.Type == MEM_MAPPED || mbi.Type == MEM_IMAGE)
+		WCHAR path[MAX_PATH]{};
+		if (mbi.Type == MEM_MAPPED || mbi.Type == MEM_IMAGE)
+		{
+			if (::GetMappedFileNameW(openProcess.Get(), mbi.BaseAddress, path, MAX_PATH) > 0)
 			{
-				if (::GetMappedFileNameW(openProcess.Get(), mbi.BaseAddress, path, MAX_PATH) > 0)
-				{
-					std::printf ("%ls ", path);
-				}
+				std::printf("%ls ", path);
 			}
-		
+		}
+
 
 		LPBYTE nextAddr = (LPBYTE)mbi.BaseAddress + mbi.RegionSize;
 		if (nextAddr <= baseAddress)
@@ -225,11 +218,6 @@ int main(int argc, char* argv[])
 		}
 		baseAddress = nextAddr;
 	}
-
-
-
-
-
 
 	std::cout << "\n\n";
 	system("pause");
