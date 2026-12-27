@@ -20,7 +20,7 @@ public:
 			Close();
 			m_handle = other.m_handle;
 			other.m_handle = INVALID_HANDLE_VALUE;
-		}
+		}return *this;
 	}
 
 	[[nodiscard]] HANDLE Get() const noexcept {
@@ -155,10 +155,7 @@ void WhatSysSay(LPCWSTR apiContext)
 int main(int argc, char* argv[])
 {
 	DWORD pid = 0;
-	if (argc == 2)
-	{
-		pid = std::strtoul(argv[1], nullptr, 10);
-	}
+	if (argc == 2)pid = std::strtoul(argv[1], nullptr, 10);
 	else
 	{
 		std::wcout << L"\n\nU need to run on cmd for example like : MemoryMap.exe 666(pid) "
@@ -170,6 +167,7 @@ int main(int argc, char* argv[])
 	if (!openProcess)
 	{
 		WhatSysSay(L"SmartVirtualMemory openProcess");
+		return 1;
 	}
 
 	SYSTEM_INFO st = {};
@@ -177,20 +175,18 @@ int main(int argc, char* argv[])
 	BYTE* baseAddress = static_cast<BYTE*> (st.lpMinimumApplicationAddress);
 	BYTE* maxAddress = static_cast<BYTE*>(st.lpMaximumApplicationAddress);
 
-
 	std::wcout << L"\nScan virtual start: 0x" << baseAddress <<
 		L" end: 0x" << maxAddress << L"\n";
-
-
 
 	MEMORY_BASIC_INFORMATION mbi = {};
 	while (baseAddress < maxAddress)
 	{
 		SIZE_T byteReturn = ::VirtualQueryEx(openProcess.Get(), baseAddress, &mbi, sizeof(mbi));
-		if (byteReturn == 0)
-		{
-			break;
-		}
+		if (byteReturn == 0)break;
+
+		BYTE* nextAddr = static_cast<BYTE*>(mbi.BaseAddress) + mbi.RegionSize;
+		if (nextAddr <= baseAddress)break;
+		baseAddress = nextAddr;
 
 		printf("\n0x%p | 0x%p | 0x%-10zX | %-10zs | %-10zs | ",
 			mbi.BaseAddress,
@@ -202,21 +198,12 @@ int main(int argc, char* argv[])
 		PrintProtectString(mbi.Protect);
 
 		WCHAR path[MAX_PATH]{};
-		if (mbi.Type == MEM_MAPPED || mbi.Type == MEM_IMAGE)
+		if (mbi.State == MEM_COMMIT && (mbi.Type == MEM_MAPPED || mbi.Type == MEM_IMAGE))
 		{
-			if (::GetMappedFileNameW(openProcess.Get(), mbi.BaseAddress, path, MAX_PATH) > 0)
-			{
-				std::printf("%ls ", path);
-			}
+			if (::GetMappedFileNameW(openProcess.Get(), mbi.BaseAddress, path, MAX_PATH) > 0) std::printf("%ls ", path);
+			else if (::GetLastError() == ERROR_FILE_INVALID) std::printf("[Pagefile-backed / Shared Section]");
+			else WhatSysSay(L"GetMappedFileNameW");
 		}
-
-
-		LPBYTE nextAddr = (LPBYTE)mbi.BaseAddress + mbi.RegionSize;
-		if (nextAddr <= baseAddress)
-		{
-			break;
-		}
-		baseAddress = nextAddr;
 	}
 
 	std::cout << "\n\n";
